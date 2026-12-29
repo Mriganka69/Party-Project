@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.util.AttributeSet;
 import android.view.View;
 import android.widget.Button;
 
@@ -15,8 +16,8 @@ public final class MicButton extends View {
     private final float[] wave = new float[65];
     private boolean active;
 
-    public MicButton(Context context) {
-        super(context);
+    public MicButton(Context context, AttributeSet attrs) {
+        super(context, attrs);
         setClickable(true);
         setFocusable(true);
         setActive(false);
