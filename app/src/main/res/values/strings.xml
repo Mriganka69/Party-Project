@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">"Singroom"</string>
+    <string name="bluetooth">"Bluetooth  ↗"</string>
+    <string name="idle">"Mic off"</string>
+    <string name="output">"BLUETOOTH OUTPUT"</string>
+    <string name="volume">"Mic volume"</string>
+    <string name="tip">"Start with low speaker volume. Keep your phone away from the speaker to avoid feedback."</string>
+    <string name="connect">"Connect a Bluetooth speaker to start"</string>
+    <string name="ready">"Tap the mic to start singing"</string>
+    <string name="muted">"Turn on microphone access in Android settings."</string>
+    <string name="starting">"Starting…"</string>
+    <string name="checking">"Checking phone mic and speaker"</string>
+    <string name="live">"Mic live"</string>
+    <string name="stop">"Tap to stop"</string>
+    <string name="percent">"%1$d%%"</string>
+    <string name="choose">"%1$s  ▾"</string>
+    <string name="settings">"%1$s  ↗"</string>
+</resources>
