@@ -1,16 +1,19 @@
 <LinearLayout android:orientation="vertical" xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/screen" android:layout_width="match_parent" android:layout_height="match_parent"
     android:clipToPadding="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="12dp">
         <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:text="@string/app_name" android:textColor="#FAFAFF" android:textSize="23sp"
             android:fontFamily="sans-serif-black" android:letterSpacing="-0.04"/>
+        <Button android:id="@+id/queue" android:layout_width="wrap_content" android:layout_height="48dp"
+            android:textAllCaps="false" android:textSize="14sp" android:minWidth="0dp"
+            android:background="?android:attr/selectableItemBackground" android:textColor="#FAFAFF"/>
         <Button android:id="@+id/add_song" android:layout_width="wrap_content" android:layout_height="48dp"
             android:text="@string/add_song" android:textAllCaps="false" android:textSize="15sp"
             android:background="?android:attr/selectableItemBackground" android:textColor="#81F5C5"/>
     </LinearLayout>
-    <LinearLayout style="@style/MixLayout">
+    <LinearLayout android:id="@+id/mix" style="@style/MixLayout">
         <LinearLayout android:id="@+id/video_panel" style="@style/VideoPanel"
             android:orientation="vertical" android:visibility="gone">
             <FrameLayout android:id="@+id/player" style="@style/VideoFrame"/>
@@ -28,8 +31,14 @@
                     android:text="@string/close" android:contentDescription="@string/remove_song" android:textSize="20sp"
                     android:background="?android:attr/selectableItemBackground"/>
             </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                android:background="#171922" android:gravity="center_vertical">
+                <Button android:id="@+id/quick_mic" style="@style/StageAction" android:text="@string/start_voice"/>
+                <Button android:id="@+id/next_song" style="@style/StageAction" android:text="@string/next_song"/>
+                <Button android:id="@+id/expand" style="@style/StageAction" android:text="@string/expand_video"/>
+            </LinearLayout>
         </LinearLayout>
-        <ScrollView style="@style/MicPanel"
+        <ScrollView android:id="@+id/mic_panel" style="@style/MicPanel"
             android:fillViewport="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:gravity="center_horizontal"

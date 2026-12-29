@@ -31,6 +31,10 @@ function onYouTubeIframeAPIReady() {
         playerVars: {origin: location.origin, playsinline: 1, fs: 0},
         events: {
             onReady: event => event.target.setVolume(volume),
+            onStateChange: event => {
+                if (event.data === YT.PlayerState.ENDED) document.title = 'song-ended';
+                if (event.data === YT.PlayerState.PLAYING) document.title = 'song-playing';
+            },
             onError: () => { document.title = 'video-unavailable'; }
         }
     });

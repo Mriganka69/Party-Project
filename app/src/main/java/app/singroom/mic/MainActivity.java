@@ -67,10 +67,8 @@ public final class MainActivity extends Activity {
         speaker.setOnClickListener(v -> chooseOutput());
         measurement = findViewById(R.id.measurement);
         findViewById(R.id.test_delay).setOnClickListener(v -> confirmTest());
-        button.setOnClickListener(v -> {
-            if (session != null) stopMic(null);
-            else requestAudio(false);
-        });
+        button.setOnClickListener(v -> toggleMic());
+        findViewById(R.id.quick_mic).setOnClickListener(v -> toggleMic());
         volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
                 showGain(value);
@@ -93,6 +91,21 @@ public final class MainActivity extends Activity {
                 break;
             }
         }
+    }
+
+    private void toggleMic() {
+        if (session != null) stopMic(null);
+        else if (selected == null) openBluetooth();
+        else requestAudio(false);
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        song.resize();
+    }
+
+    @Override public void onBackPressed() {
+        if (!song.exitFullScreen()) super.onBackPressed();
     }
 
     private void confirmTest() {
@@ -248,6 +261,7 @@ public final class MainActivity extends Activity {
         state.setText(testing ? R.string.measuring : R.string.starting);
         detail.setText(testing ? R.string.quiet : R.string.checking);
         speaker.setEnabled(false);
+        ((TextView) findViewById(R.id.quick_mic)).setText(R.string.mute_voice);
         button.setActive(true);
         if (testing) button.setContentDescription(getString(R.string.quiet));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -317,6 +331,7 @@ public final class MainActivity extends Activity {
         }
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speaker.setEnabled(true);
+        ((TextView) findViewById(R.id.quick_mic)).setText(R.string.start_voice);
         button.setActive(false);
         showIdle();
         if (message != null) detail.setText(message);

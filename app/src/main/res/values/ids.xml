@@ -1,3 +1,4 @@
 <resources>
     <item name="video_link" type="id"/>
+    <item name="song_label" type="id"/>
 </resources>

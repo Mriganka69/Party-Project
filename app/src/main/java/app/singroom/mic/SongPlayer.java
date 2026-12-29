@@ -13,6 +13,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -27,6 +28,11 @@ final class SongPlayer {
     private final View panel;
     private final Button add;
     private final SeekBar volume;
+    private final SongQueue queue;
+    private final Button queueButton, next;
+    private final StageView stage;
+    private boolean resumed;
+    private AlertDialog queueDialog;
     private WebView browser;
     private String videoId;
 
@@ -35,6 +41,13 @@ final class SongPlayer {
         frame = activity.findViewById(R.id.player);
         panel = activity.findViewById(R.id.video_panel);
         add = activity.findViewById(R.id.add_song);
+        stage = new StageView(activity);
+        queue = new SongQueue(saved);
+        queueButton = activity.findViewById(R.id.queue);
+        next = activity.findViewById(R.id.next_song);
+        next.setOnClickListener(v -> advance());
+        queueButton.setOnClickListener(v -> showQueue());
+        refreshQueue();
         volume = activity.findViewById(R.id.song_volume);
         TextView percent = activity.findViewById(R.id.song_percent);
         add.setOnClickListener(v -> prompt());
@@ -51,6 +64,7 @@ final class SongPlayer {
         if (saved != null && saved.getString("video") != null) {
             volume.setProgress(saved.getInt("songVolume", 35));
             load(saved.getString("video"));
+            if (browser != null && saved.getBoolean("expanded")) stage.expand(true);
         }
     }
 
@@ -61,28 +75,103 @@ final class SongPlayer {
         field.setHint(R.string.link_hint);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         int inset = Math.round(22 * activity.getResources().getDisplayMetrics().density);
-        FrameLayout input = new FrameLayout(activity);
+        LinearLayout input = new LinearLayout(activity);
+        input.setOrientation(LinearLayout.VERTICAL);
         input.setPadding(inset, 0, inset, 0);
-        input.addView(field, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        input.addView(field);
+        EditText name = new EditText(activity);
+        name.setId(R.id.song_label);
+        name.setSingleLine();
+        name.setHint(R.string.label_hint);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        if (videoId != null) input.addView(name);
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.video_title)
                 .setView(input)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.load_video, null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                .setPositiveButton(videoId == null ? R.string.load_video : R.string.enqueue, null)
+                .create();
+        if (videoId != null) dialog.setButton(AlertDialog.BUTTON_NEUTRAL,
+                activity.getString(R.string.play_now), (android.content.DialogInterface.OnClickListener) null);
+        dialog.show();
+        View.OnClickListener submit = v -> {
             String id = YouTubeLink.videoId(field.getText().toString());
             if (id == null) {
                 field.setError(activity.getString(R.string.invalid_link));
                 return;
             }
+            if (videoId != null && v == dialog.getButton(AlertDialog.BUTTON_POSITIVE)) {
+                if (queue.size() >= 50) {
+                    field.setError(activity.getString(R.string.queue_full));
+                    return;
+                }
+                queue.add(id, name.getText().toString());
+                refreshQueue();
+                Toast.makeText(activity, activity.getString(R.string.song_added,
+                        queue.label(queue.size() - 1)), Toast.LENGTH_SHORT).show();
+            } else {
+                load(id);
+            }
             dialog.dismiss();
-            load(id);
-        });
+        };
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(submit);
+        if (videoId != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(submit);
+    }
+
+    private void refreshQueue() {
+        queueButton.setText(activity.getString(R.string.queue_count, queue.size()));
+        next.setVisibility(queue.size() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void showQueue() {
+        AlertDialog.Builder list = new AlertDialog.Builder(activity).setTitle(R.string.queue_title)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.add_song, (dialog, which) -> prompt());
+        if (queue.size() == 0) {
+            list.setMessage(R.string.empty_queue);
+        } else {
+            String[] labels = new String[queue.size()];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = activity.getString(R.string.queued_entry, i + 1, queue.label(i));
+            }
+            list.setItems(labels, (dialog, index) -> editEntry(index));
+        }
+        queueDialog = list.show();
+    }
+
+    private void editEntry(int index) {
+        CharSequence[] actions = {activity.getText(R.string.play_now), activity.getText(R.string.move_first),
+                activity.getText(R.string.remove_queued)};
+        queueDialog = new AlertDialog.Builder(activity).setTitle(queue.label(index))
+                .setItems(actions, (dialog, action) -> {
+                    if (action == 0) load(queue.take(index));
+                    else if (action == 1) queue.moveFirst(index);
+                    else queue.take(index);
+                    refreshQueue();
+                    if (action != 0) showQueue();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void advance() {
+        if (queue.size() == 0) return;
+        if (queueDialog != null) queueDialog.dismiss();
+        load(queue.take(0));
+        refreshQueue();
+    }
+
+    void resize() {
+        stage.resize();
+    }
+
+    boolean exitFullScreen() {
+        if (!stage.expanded) return false;
+        stage.expand(false);
+        return true;
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private void load(String id) {
-        close();
+        releaseVideo();
         try (InputStream page = activity.getAssets().open("player.html");
              Scanner scanner = new Scanner(page, "UTF-8")) {
             String html = scanner.useDelimiter("\\A").next().replace("VIDEO_ID", id)
@@ -104,7 +193,13 @@ final class SongPlayer {
             });
             browser.setWebChromeClient(new WebChromeClient() {
                 @Override public void onReceivedTitle(WebView view, String title) {
-                    if (view == browser && "video-unavailable".equals(title)) {
+                    if (view != browser) return;
+                    if ("song-ended".equals(title) && resumed && panel.isShown()) {
+                        // Never destroy a WebView while dispatching its own callback.
+                        frame.post(() -> {
+                            if (view == browser && resumed && panel.isShown()) advance();
+                        });
+                    } else if ("video-unavailable".equals(title)) {
                         Toast.makeText(activity, R.string.video_error, Toast.LENGTH_LONG).show();
                     }
                 }
@@ -112,7 +207,7 @@ final class SongPlayer {
             videoId = id;
             frame.addView(browser);
             panel.setVisibility(View.VISIBLE);
-            add.setText(R.string.change_song);
+            frame.setKeepScreenOn(true);
             // Use the Android package identity for the embedded player's Referer.
             browser.loadDataWithBaseURL("https://" + activity.getPackageName() + "/",
                     html, "text/html", "UTF-8", null);
@@ -127,6 +222,8 @@ final class SongPlayer {
     }
 
     void save(Bundle out) {
+        queue.save(out);
+        out.putBoolean("expanded", stage.expanded);
         out.putString("video", videoId);
         out.putInt("songVolume", volume.getProgress());
     }
@@ -135,10 +232,12 @@ final class SongPlayer {
         pause();
         panel.setVisibility(View.GONE);
         add.setEnabled(false);
+        queueButton.setEnabled(false);
     }
 
     void endTest(boolean resumed) {
         add.setEnabled(true);
+        queueButton.setEnabled(true);
         if (browser != null) {
             panel.setVisibility(View.VISIBLE);
             if (resumed) resume();
@@ -146,22 +245,30 @@ final class SongPlayer {
     }
 
     void resume() {
+        resumed = true;
         if (browser != null) browser.onResume();
     }
 
     void pause() {
+        resumed = false;
         if (browser == null) return;
         browser.evaluateJavascript("window.pauseSong && pauseSong()", null);
         browser.onPause();
     }
 
-    void close() {
+    private void releaseVideo() {
         if (browser != null) {
             frame.removeView(browser);
             browser.destroy();
             browser = null;
         }
         videoId = null;
+    }
+
+    void close() {
+        exitFullScreen();
+        releaseVideo();
+        frame.setKeepScreenOn(false);
         panel.setVisibility(View.GONE);
         add.setText(R.string.add_song);
     }
