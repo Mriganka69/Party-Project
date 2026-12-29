@@ -29,6 +29,10 @@ public final class MainActivity extends Activity {
     private SeekBar volume;
     private SongPlayer song;
     private boolean awaitingPermission;
+    private boolean testing;
+    private DelayTest.Reading calibration;
+    private TextView measurement;
+    private boolean testRequested;
     private boolean resumed;
 
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {
@@ -61,12 +65,11 @@ public final class MainActivity extends Activity {
         percent = findViewById(R.id.percent);
         findViewById(R.id.bluetooth).setOnClickListener(v -> openBluetooth());
         speaker.setOnClickListener(v -> chooseOutput());
+        measurement = findViewById(R.id.measurement);
+        findViewById(R.id.test_delay).setOnClickListener(v -> confirmTest());
         button.setOnClickListener(v -> {
             if (session != null) stopMic(null);
-            else if (selected == null) openBluetooth();
-            else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
-            } else startMic();
+            else requestAudio(false);
         });
         volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
@@ -78,6 +81,52 @@ public final class MainActivity extends Activity {
         });
         volume.setProgress(25);
         showGain(volume.getProgress());
+        if (savedInstanceState != null && savedInstanceState.containsKey("echoDevice")) {
+            refresh();
+            for (AudioDeviceInfo output : outputs) {
+                if (output.getId() != savedInstanceState.getInt("echoDevice")) continue;
+                selected = output;
+                calibration = new DelayTest.Reading(savedInstanceState.getInt("delay"),
+                        savedInstanceState.getFloat("spill"), savedInstanceState.getBoolean("compact"));
+                volume.setMax(calibration.gainLimit());
+                measurement.setText(savedInstanceState.getString("measurementText"));
+                break;
+            }
+        }
+    }
+
+    private void confirmTest() {
+        if (session != null) {
+            detail.setText(testing ? R.string.quiet : R.string.test_busy);
+        } else if (selected == null) {
+            openBluetooth();
+        } else {
+            new AlertDialog.Builder(this).setTitle(R.string.test_delay)
+                    .setMessage(R.string.test_intro)
+                    .setPositiveButton(R.string.begin_test, (dialog, which) -> requestAudio(true))
+                    .setNegativeButton(android.R.string.cancel, null).show();
+        }
+    }
+
+    private void requestAudio(boolean test) {
+        if (selected == null) {
+            openBluetooth();
+            return;
+        }
+        testRequested = test;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        } else startMic();
+    }
+
+    private void clearCalibration() {
+        calibration = null;
+        volume.setMax(100);
+        measurement.setText(R.string.test_hint);
+    }
+
+    private String timing(DelayTest.Reading reading) {
+        return reading == null ? getString(R.string.uncertain) : getString(R.string.millis, reading.millis);
     }
 
     private void showGain(int value) {
@@ -85,6 +134,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
+        if (calibration != null && selected != null) {
+            out.putInt("echoDevice", selected.getId());
+            out.putInt("delay", calibration.millis);
+            out.putFloat("spill", calibration.leakage);
+            out.putBoolean("compact", calibration.fast);
+            out.putString("measurementText", measurement.getText().toString());
+        }
         song.save(out);
         super.onSaveInstanceState(out);
     }
@@ -143,6 +199,7 @@ public final class MainActivity extends Activity {
         String[] names = new String[choices.size()];
         for (int i = 0; i < names.length; i++) names[i] = choices.get(i).getProductName().toString();
         new AlertDialog.Builder(this).setTitle("Choose a speaker").setItems(names, (dialog, which) -> {
+            clearCalibration();
             selected = choices.get(which);
             refresh();
         }).show();
@@ -160,6 +217,7 @@ public final class MainActivity extends Activity {
                 if (previous != null && previous.getId() == device.getId()) selected = device;
             }
         }
+        if (selected == null && previous != null) clearCalibration();
         if (selected == null && session != null) stopMic("Speaker disconnected. Tap to retry.");
         if (selected == null && !outputs.isEmpty()) selected = outputs.get(0);
         String label = selected == null ? "Connect a speaker" : selected.getProductName().toString();
@@ -180,10 +238,18 @@ public final class MainActivity extends Activity {
             detail.setText(R.string.muted);
             return;
         }
-        state.setText(R.string.starting);
-        detail.setText(R.string.checking);
+        testing = testRequested;
+        if (testing) {
+            clearCalibration();
+            volume.setProgress(25);
+            song.beginTest();
+            volume.setEnabled(false);
+        }
+        state.setText(testing ? R.string.measuring : R.string.starting);
+        detail.setText(testing ? R.string.quiet : R.string.checking);
         speaker.setEnabled(false);
         button.setActive(true);
+        if (testing) button.setContentDescription(getString(R.string.quiet));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         class Callbacks implements Monitor.Listener {
             Monitor owner;
@@ -191,8 +257,34 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (session != owner) return;
                     state.setText(R.string.live);
-                    detail.setText(R.string.stop);
+                    detail.setText(calibration == null ? R.string.stop : R.string.guard_live);
                     animateMeter(owner);
+                });
+            }
+
+            @Override public void onMeasured(DelayTest.Reading original, DelayTest.Reading compact) {
+                runOnUiThread(() -> {
+                    if (session != owner) return;
+                    stopMic(null);
+                    calibration = DelayTest.choose(original, compact);
+                    if (calibration == null) {
+                        measurement.setText(R.string.unclear);
+                    } else {
+                        volume.setMax(calibration.gainLimit());
+                        volume.setProgress(Math.min(25, volume.getMax()));
+                        String result;
+                        if (original == null || compact == null) {
+                            result = getString(R.string.only_one, calibration.millis);
+                        } else if (calibration.fast) {
+                            result = getString(R.string.reduction, original.millis - compact.millis);
+                        } else {
+                            result = getString(R.string.unchanged);
+                        }
+                        measurement.setText(getString(R.string.results, timing(original),
+                                timing(compact), result, volume.getMax()));
+                    }
+                    new AlertDialog.Builder(MainActivity.this).setTitle(R.string.test_delay)
+                            .setMessage(measurement.getText()).setPositiveButton(android.R.string.ok, null).show();
                 });
             }
 
@@ -204,9 +296,9 @@ public final class MainActivity extends Activity {
 
         }
         Callbacks callbacks = new Callbacks();
-        session = new Monitor(audio, selected, volume.getProgress(), callbacks);
+        session = new Monitor(audio, selected, volume.getProgress(), calibration, callbacks);
         callbacks.owner = session;
-        session.start();
+        session.start(testing);
     }
 
     private void animateMeter(Monitor owner) {
@@ -218,6 +310,11 @@ public final class MainActivity extends Activity {
     private void stopMic(String message) {
         if (session != null) session.stop();
         session = null;
+        if (testing) {
+            testing = false;
+            volume.setEnabled(true);
+            song.endTest(resumed);
+        }
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         speaker.setEnabled(true);
         button.setActive(false);

@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 final class Monitor {
     interface Listener {
         void onLive();
+        void onMeasured(DelayTest.Reading original, DelayTest.Reading compact);
         void onFailure(String message);
     }
 
@@ -24,24 +25,33 @@ final class Monitor {
     private final AudioManager manager;
     private final AudioDeviceInfo speaker;
     private final Listener listener;
+    private final DelayTest.Reading calibration;
     private volatile boolean stopped;
     volatile int volume;
     volatile float level;
 
-    Monitor(AudioManager manager, AudioDeviceInfo speaker, int volume, Listener listener) {
+    Monitor(AudioManager manager, AudioDeviceInfo speaker, int volume, DelayTest.Reading calibration, Listener listener) {
         this.manager = manager;
         this.speaker = speaker;
         this.volume = volume;
         this.listener = listener;
+        this.calibration = calibration;
     }
 
-    void start() {
+    void start(boolean testing) {
         worker.execute(() -> {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
             for (int rate : new int[]{48000, 44100, 32000, 16000}) {
                 if (stopped) return;
                 try {
-                    stream(rate);
+                    if (testing) {
+                        DelayTest.Reading original = stream(rate, true, false);
+                        if (stopped) return;
+                        DelayTest.Reading compact = stream(rate, true, true);
+                        if (!stopped) listener.onMeasured(original, compact);
+                    } else {
+                        stream(rate, false, calibration != null && calibration.fast);
+                    }
                     return;
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     // Some devices accept only a subset of the standard PCM rates.
@@ -65,14 +75,16 @@ final class Monitor {
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build();
     }
 
-    private void stream(int rate) throws SecurityException {
+    private DelayTest.Reading stream(int rate, boolean testing, boolean fast) throws SecurityException {
+        DelayTest probe = testing ? new DelayTest(rate) : null;
+        EchoGuard guard = calibration == null || testing ? null : new EchoGuard(rate, calibration);
         int in = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         int out = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (in <= 0 || out <= 0) throw new IllegalArgumentException();
 
-        short[] samples = new short[rate / 200]; // Forward 5 ms at a time.
+        short[] samples = new short[rate / (fast ? 400 : 200)];
         AudioRecord mic = new AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
                 .setAudioFormat(format(rate, AudioFormat.CHANNEL_IN_MONO))
@@ -96,6 +108,9 @@ final class Monitor {
             }
             output = builder.build();
             output.setPreferredDevice(speaker);
+            // Android may clamp the requested queue to the route's hardware minimum.
+            int originalSize = output.getBufferSizeInFrames();
+            if (fast) output.setBufferSizeInFrames(Math.min(originalSize, rate / 100));
             output.play();
             mic.startRecording();
             if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
@@ -103,25 +118,47 @@ final class Monitor {
             }
 
             // Clock the output with silence until Android reports both active routes.
-            for (int block = 0; !stopped; block++) {
+            int frames = 0;
+            boolean live = false;
+            int underruns = 0;
+            while (!stopped) {
                 int count = mic.read(samples, 0, samples.length);
                 if (count <= 0) throw new IllegalStateException();
-                if (block < 20) {
+                if (frames < rate / 10) {
                     java.util.Arrays.fill(samples, (short) 0);
                 } else {
                     AudioDeviceInfo source = mic.getRoutedDevice();
                     AudioDeviceInfo sink = output.getRoutedDevice();
                     if (sink == null || sink.getId() != speaker.getId()) {
                         listener.onFailure("Choose this speaker as your media output and retry.");
-                        return;
+                        return null;
                     }
                     if (source == null || source.getType() != AudioDeviceInfo.TYPE_BUILTIN_MIC) {
                         listener.onFailure("Phone mic unavailable. Disconnect other microphones.");
-                        return;
+                        return null;
                     }
-                    if (block == 20) listener.onLive();
-                    level = Voice.process(samples, count, volume);
+                    if (!live) {
+                        live = true;
+                        underruns = output.getUnderrunCount();
+                        if (!testing) listener.onLive();
+                    }
+                    if (fast && output.getUnderrunCount() > underruns + 1) {
+                        if (testing) return null;
+                        output.setBufferSizeInFrames(originalSize);
+                        if (calibration != null) {
+                            listener.onFailure("Short buffer was unstable. Run the delay test again.");
+                            return null;
+                        }
+                        fast = false;
+                    }
+                    if (testing) {
+                        if (probe.exchange(samples, count)) break;
+                    } else {
+                        level = guard == null ? Voice.process(samples, count, volume)
+                                : guard.process(samples, count, volume);
+                    }
                 }
+                frames += count;
                 int sent = 0;
                 while (sent < count && !stopped) {
                     int written = output.write(samples, sent, count - sent);
@@ -137,5 +174,6 @@ final class Monitor {
                 output.release();
             }
         }
+        return stopped || probe == null ? null : probe.measure(fast);
     }
 }

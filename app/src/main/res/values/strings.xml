@@ -27,4 +27,19 @@
     <string name="video_error">This video can’t play here. Try another YouTube link.</string>
     <string name="boost">"%1$d%%  ·  %2$.1f×"</string>
     <string name="close">×</string>
+    <string name="test_delay">Test delay &amp; echo</string>
+    <string name="test_intro">Keep the phone where you sing. Start at a comfortable speaker volume and stay quiet for six short tones. Music pauses and the mic won’t play your voice during the test. Tap the mic to cancel. Test again if you move or change the speaker volume.</string>
+    <string name="begin_test">Start test</string>
+    <string name="measuring">Testing delay</string>
+    <string name="quiet">Stay quiet · Tap the mic to cancel</string>
+    <string name="unclear">Couldn’t measure a clear return. Check the speaker, turn it up slightly and retry in a quiet room.</string>
+    <string name="results">"Stage 2: %1$s   ·   Short buffer: %2$s\n%3$s\nEcho guard on · Gain limit %4$d%%"</string>
+    <string name="millis">"%1$d ms"</string>
+    <string name="uncertain">Unclear</string>
+    <string name="test_hint">Test before singing. Retest after moving or changing speaker volume.</string>
+    <string name="guard_live">Echo guard on · Tap to stop</string>
+    <string name="test_busy">Stop the mic before running the test.</string>
+    <string name="reduction">"Measured %1$d ms less delay"</string>
+    <string name="unchanged">"Keeping Stage 2 timing"</string>
+    <string name="only_one">"Using the clear reading of %1$d ms"</string>
 </resources>

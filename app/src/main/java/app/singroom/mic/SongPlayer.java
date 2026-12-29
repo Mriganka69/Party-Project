@@ -131,6 +131,20 @@ final class SongPlayer {
         out.putInt("songVolume", volume.getProgress());
     }
 
+    void beginTest() {
+        pause();
+        panel.setVisibility(View.GONE);
+        add.setEnabled(false);
+    }
+
+    void endTest(boolean resumed) {
+        add.setEnabled(true);
+        if (browser != null) {
+            panel.setVisibility(View.VISIBLE);
+            if (resumed) resume();
+        }
+    }
+
     void resume() {
         if (browser != null) browser.onResume();
     }
