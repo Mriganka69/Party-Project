@@ -3,7 +3,7 @@
     <string name="bluetooth">"Bluetooth  ↗"</string>
     <string name="idle">"Mic off"</string>
     <string name="output">"BLUETOOTH OUTPUT"</string>
-    <string name="volume">"Mic volume"</string>
+    <string name="volume">"Mic gain"</string>
     <string name="tip">"Start with low speaker volume. Keep your phone away from the speaker to avoid feedback."</string>
     <string name="connect">"Connect a Bluetooth speaker to start"</string>
     <string name="ready">"Tap the mic to start singing"</string>
@@ -15,4 +15,16 @@
     <string name="percent">"%1$d%%"</string>
     <string name="choose">"%1$s  ▾"</string>
     <string name="settings">"%1$s  ↗"</string>
+    <string name="add_song">+ YouTube</string>
+    <string name="change_song">Change video</string>
+    <string name="song_volume">Song</string>
+    <string name="remove_song">Remove video</string>
+    <string name="video_title">YouTube karaoke</string>
+    <string name="link_hint">Paste a YouTube video link</string>
+    <string name="invalid_link">Use a YouTube video link, such as youtube.com/watch?v=…</string>
+    <string name="load_video">Load video</string>
+    <string name="player_error">Player unavailable. Check your connection and Android System WebView.</string>
+    <string name="video_error">This video can’t play here. Try another YouTube link.</string>
+    <string name="boost">"%1$d%%  ·  %2$.1f×"</string>
+    <string name="close">×</string>
 </resources>

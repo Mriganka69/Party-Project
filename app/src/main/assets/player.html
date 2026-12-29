@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+html, body, #player { width:100%; height:100%; margin:0; border:0; background:#101118; }
+body { display:grid; place-items:center; color:white; font:15px sans-serif; text-align:center; }
+</style>
+</head>
+<body>
+<div id="player">Loading YouTube…</div>
+<script>
+let player;
+let volume = INITIAL_VOLUME;
+function changeVolume(value) {
+    volume = value;
+    if (player && player.setVolume) player.setVolume(value);
+}
+function pauseSong() {
+    if (player && player.pauseVideo) player.pauseVideo();
+}
+function unavailable() {
+    document.getElementById('player').textContent = 'Could not load YouTube. Check your connection and try again.';
+}
+const timeout = setTimeout(unavailable, 20000);
+function onYouTubeIframeAPIReady() {
+    clearTimeout(timeout);
+    player = new YT.Player('player', {
+        width: '100%', height: '100%', videoId: 'VIDEO_ID',
+        playerVars: {origin: location.origin, playsinline: 1, fs: 0},
+        events: {
+            onReady: event => event.target.setVolume(volume),
+            onError: () => { document.title = 'video-unavailable'; }
+        }
+    });
+}
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="unavailable()"></script>
+</body>
+</html>

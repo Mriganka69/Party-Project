@@ -1,17 +1,18 @@
 # Party-Project
 
-Singroom is an Android karaoke app in development. Stage 1 sends live vocals from the phone microphone to a Bluetooth media speaker. YouTube playback and recording are planned for later stages.
+Singroom plays a YouTube karaoke video on your Android phone and sends your phone microphone to a Bluetooth speaker. Stage 2 adds separate song and voice controls.
 
-## Try Stage 1
+## Try Stage 2
 
-Version 0.1.1 fixes a crash when Android loads the microphone button. If you installed 0.1, download the APK again and choose **Update**.
+1. Download [Singroom Stage 2 (0.2.0)](https://github.com/Mriganka69/Party-Project/raw/refs/heads/main/Singroom-Stage-2.apk) on Android 7.0 or newer. Open the APK and choose **Update** if you already have Stage 1.
+2. Choose the Bluetooth speaker as your phone’s media output. Start with the speaker volume low.
+3. In Singroom, tap the mic and allow microphone access. Say a few words. Raise **Mic gain** gradually, keeping your phone away from the speaker. Tap the mic to stop if you hear feedback.
+4. Copy a karaoke video link from YouTube. Tap **+ YouTube**, paste the link, tap **Load video**, then press play in the video. Some videos only play on YouTube. Try another link if embedding is disabled.
+5. Adjust **Song** and **Mic gain** independently. For a wider picture, turn the phone sideways before starting. Leaving the app pauses the video and stops the mic.
 
-1. Download [Singroom-Stage-1.apk](https://github.com/Mriganka69/Party-Project/raw/refs/heads/main/Singroom-Stage-1.apk) on an Android 7.0 or newer phone and open it to install the debug build.
-2. Pair a Bluetooth speaker and select it for media playback. Start with the speaker volume low.
-3. Open Singroom, tap the microphone and allow microphone access. Speak or sing with the phone away from the speaker. Raise the mic volume gradually.
-4. Tap again to stop. Leaving the app or disconnecting the speaker also stops the mic.
+Mic gain starts at 25% (1×). At 50% it is about 2.5× and at 100% it reaches 16×. The app rounds loud peaks to limit clipping. More gain also increases room noise and feedback. Bluetooth delay varies by phone and speaker.
 
-Bluetooth delay varies by phone and speaker. Try a short phrase before turning up the volume. If you hear feedback, tap stop and move farther from the speaker.
+Video playback requires internet access and Android System WebView. The mic works offline. Singroom processes vocals locally and does not save recordings.
 
 ## Build from source
 

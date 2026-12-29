@@ -1,52 +1,81 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout android:orientation="vertical" xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/screen" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true" android:clipToPadding="false">
+    android:clipToPadding="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:gravity="center_horizontal"
-        android:paddingLeft="20dp" android:paddingRight="20dp" android:paddingTop="18dp" android:paddingBottom="24dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:text="@string/app_name" android:textColor="#FAFAFF" android:textSize="26sp"
-                android:fontFamily="sans-serif-black" android:letterSpacing="-0.04"/>
-            <Button android:id="@+id/bluetooth" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/bluetooth" android:textAllCaps="false" android:textSize="15sp"
-                android:background="?android:attr/selectableItemBackground" android:textColor="#81F5C5"/>
-        </LinearLayout>
-        <Space android:layout_width="1dp" android:layout_height="18dp" android:layout_weight="1"/>
-        <TextView android:id="@+id/state" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/idle" android:textColor="#FAFAFF" android:textSize="30sp" android:fontFamily="sans-serif-medium"/>
-        <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center" android:layout_marginTop="6dp" android:textColor="#BDBFD0" android:textSize="15sp"
-            android:accessibilityLiveRegion="polite"/>
-        <app.singroom.mic.MicButton android:id="@+id/mic" android:layout_width="match_parent"
-            android:layout_height="202dp" android:layout_marginTop="16dp" android:layout_marginBottom="16dp"/>
-        <Space android:layout_width="1dp" android:layout_height="12dp" android:layout_weight="1"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:background="@drawable/panel" android:padding="18dp">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/output" android:textColor="#ABAEC8" android:textSize="11sp"
-                android:letterSpacing="0.13" android:fontFamily="sans-serif-medium"/>
-            <TextView android:id="@+id/speaker" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:minHeight="48dp" android:textSize="19sp"
-                android:fontFamily="sans-serif-medium" android:textColor="#FAFAFF"
-                android:background="?android:attr/selectableItemBackground" android:focusable="true"/>
-            <View android:layout_width="match_parent" android:layout_height="1dp"
-                android:background="#393B49" android:layout_marginTop="10dp" android:layout_marginBottom="10dp"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center_vertical" android:layout_marginTop="6dp">
-                <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                    android:text="@string/volume" android:textColor="#FAFAFF" android:textSize="17sp"/>
-                <TextView android:id="@+id/percent" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="#81F5C5" android:textSize="17sp" android:fontFamily="sans-serif-medium"/>
-            </LinearLayout>
-            <SeekBar android:id="@+id/volume" android:layout_width="match_parent" android:layout_height="52dp"
-                android:contentDescription="@string/volume" android:max="100" android:progress="25"
-                android:progressTint="#81F5C5" android:thumbTint="#81F5C5"/>
-        </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="18dp" android:gravity="center" android:textSize="14sp"
-            android:textColor="#BDBFD0" android:lineSpacingExtra="3dp"
-            android:text="@string/tip"/>
+        android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="12dp">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textColor="#FAFAFF" android:textSize="23sp"
+            android:fontFamily="sans-serif-black" android:letterSpacing="-0.04"/>
+        <Button android:id="@+id/add_song" android:layout_width="wrap_content" android:layout_height="48dp"
+            android:text="@string/add_song" android:textAllCaps="false" android:textSize="15sp"
+            android:background="?android:attr/selectableItemBackground" android:textColor="#81F5C5"/>
     </LinearLayout>
-</ScrollView>
+    <LinearLayout style="@style/MixLayout">
+        <LinearLayout android:id="@+id/video_panel" style="@style/VideoPanel"
+            android:orientation="vertical" android:visibility="gone">
+            <FrameLayout android:id="@+id/player" style="@style/VideoFrame"/>
+            <LinearLayout android:id="@+id/song_controls" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="center_vertical"
+                android:background="#1E202B" android:paddingStart="16dp" android:paddingEnd="4dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/song_volume" android:textColor="#FAFAFF" android:textSize="16sp"/>
+                <SeekBar android:id="@+id/song_volume" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="48dp" android:progress="35" android:max="100"
+                    android:contentDescription="@string/song_volume"/>
+                <TextView android:id="@+id/song_percent" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:textColor="#81F5C5" android:textSize="15sp"/>
+                <Button android:id="@+id/close_song" android:layout_width="48dp" android:layout_height="48dp"
+                    android:text="@string/close" android:contentDescription="@string/remove_song" android:textSize="20sp"
+                    android:background="?android:attr/selectableItemBackground"/>
+            </LinearLayout>
+        </LinearLayout>
+        <ScrollView style="@style/MicPanel"
+            android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center_horizontal"
+                android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingTop="6dp" android:paddingBottom="24dp">
+                <Space android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1"/>
+                <TextView android:id="@+id/state" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/idle" android:textColor="#FAFAFF" android:textSize="30sp" android:fontFamily="sans-serif-medium"/>
+                <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:layout_marginTop="6dp" android:textColor="#BDBFD0" android:textSize="15sp"
+                    android:accessibilityLiveRegion="polite"/>
+                <app.singroom.mic.MicButton android:id="@+id/mic" android:layout_width="match_parent"
+                    android:layout_height="120dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"/>
+                <Space android:layout_width="1dp" android:layout_height="12dp" android:layout_weight="1"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:background="@drawable/panel" android:padding="18dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical" android:layout_marginTop="6dp">
+                        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:text="@string/volume" android:textColor="#FAFAFF" android:textSize="17sp"/>
+                        <TextView android:id="@+id/percent" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:textColor="#81F5C5" android:textSize="17sp" android:fontFamily="sans-serif-medium"/>
+                    </LinearLayout>
+                    <SeekBar android:id="@+id/volume" android:layout_width="match_parent" android:layout_height="52dp"
+                        android:contentDescription="@string/volume" android:max="100" android:progress="25"
+                        android:progressTint="#81F5C5" android:thumbTint="#81F5C5"/>
+                    <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="#393B49" android:layout_marginTop="10dp" android:layout_marginBottom="10dp"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:text="@string/output" android:textColor="#ABAEC8" android:textSize="11sp"
+                            android:letterSpacing="0.13" android:fontFamily="sans-serif-medium"/>
+                        <Button android:id="@+id/bluetooth" android:layout_width="wrap_content" android:layout_height="48dp"
+                            android:text="@string/bluetooth" android:textAllCaps="false" android:textSize="15sp"
+                            android:background="?android:attr/selectableItemBackground" android:textColor="#81F5C5"/>
+                    </LinearLayout>
+                    <TextView android:id="@+id/speaker" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical" android:minHeight="48dp" android:textSize="19sp"
+                        android:fontFamily="sans-serif-medium" android:textColor="#FAFAFF"
+                        android:background="?android:attr/selectableItemBackground" android:focusable="true"/>
+                </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp" android:gravity="center" android:textSize="14sp"
+                    android:textColor="#BDBFD0" android:lineSpacingExtra="3dp"
+                    android:text="@string/tip"/>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+</LinearLayout>

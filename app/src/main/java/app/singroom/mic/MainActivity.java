@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     private MicButton button;
     private TextView state, detail, speaker, percent;
     private SeekBar volume;
+    private SongPlayer song;
     private boolean awaitingPermission;
     private boolean resumed;
 
@@ -43,6 +44,7 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main);
+        song = new SongPlayer(this, savedInstanceState);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         audio = getSystemService(AudioManager.class);
         View screen = findViewById(R.id.screen);
@@ -68,19 +70,34 @@ public final class MainActivity extends Activity {
         });
         volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
-                percent.setText(getString(R.string.percent, value));
+                showGain(value);
                 if (session != null) session.volume = value;
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
         volume.setProgress(25);
-        percent.setText(getString(R.string.percent, volume.getProgress()));
+        showGain(volume.getProgress());
+    }
+
+    private void showGain(int value) {
+        percent.setText(getString(R.string.boost, value, Voice.gain(value)));
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        song.save(out);
+        super.onSaveInstanceState(out);
+    }
+
+    @Override protected void onDestroy() {
+        song.close();
+        super.onDestroy();
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        song.resume();
         refresh();
         audio.registerAudioDeviceCallback(devices, null);
         if (awaitingPermission) startMic();
@@ -88,6 +105,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        song.pause();
         audio.unregisterAudioDeviceCallback(devices);
         stopMic(null);
         super.onPause();
