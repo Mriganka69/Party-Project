@@ -34,17 +34,18 @@ final class DelayTest {
     final short[] pulse;
     final int first;
     private int cursor;
+    final StringBuilder diagnostics = new StringBuilder();
 
     DelayTest(int rate) {
         this.rate = rate;
         first = rate / 2;
         capture = new short[first + 3 * rate];
-        pulse = new short[rate / 20];
-        // A 50 ms sweep with soft ends. Broadband sound has a distinct correlation peak.
+        pulse = new short[rate * 15 / 100];
+        // A 150 ms sweep with soft ends. Broadband sound has a distinct correlation peak.
         for (int i = 0; i < pulse.length; i++) {
             double t = (double) i / rate;
             double window = Math.sin(Math.PI * i / pulse.length);
-            pulse[i] = (short) (6500 * window * window * Math.sin(2 * Math.PI * (600 * t + 28000 * t * t)));
+            pulse[i] = (short) (8500 * window * window * Math.sin(2 * Math.PI * (600 * t + 9000 * t * t)));
         }
     }
 
@@ -73,12 +74,16 @@ final class DelayTest {
         for (int n = 0; n < 3; n++) {
             int start = first + n * rate;
             double best = 0;
+            double noisePower = 0;
+            int candidates = 0;
             int delay = 0;
             for (int lag = rate / 100; lag < rate * 85 / 100; lag += step) {
                 double dot = 0;
                 for (int i = 0; i < pulse.length; i += step) {
                     dot += (double) pulse[i] * capture[start + lag + i];
                 }
+                noisePower += dot * dot;
+                candidates++;
                 if (Math.abs(dot) > best) {
                     best = Math.abs(dot);
                     delay = lag;
@@ -89,16 +94,35 @@ final class DelayTest {
                 int sample = capture[start + delay + i];
                 received += (double) sample * sample;
             }
-            if (best < energy * 0.001 || best < 0.18 * Math.sqrt(energy * received)) continue;
-            delays[found] = Math.round(1000f * delay / rate);
-            returns[found] = (float) Math.sqrt(received / energy);
+            double quality = received == 0 ? 0 : best / Math.sqrt(energy * received);
+            int millis = Math.round(1000f * delay / rate);
+            float spill = (float) Math.sqrt(received / energy);
+            // A loud background can lower the normalized match. Require the peak to
+            // stand clearly above other lags before accepting a weak match.
+            double contrast = noisePower == 0 ? 0 : best / Math.sqrt(noisePower / candidates);
+            diagnostics.append(millis).append("ms match=").append(Math.round(quality * 100))
+                    .append("% contrast=").append(Math.round(contrast)).append(" return=").append(Math.round(spill * 10000)).append("/10000; ");
+            if (best < energy * 0.0003 || (quality < 0.18 && (quality < 0.085 || contrast < 7))) continue;
+            delays[found] = millis;
+            returns[found] = spill;
             found++;
         }
         if (found < 2) return null;
-        Arrays.sort(delays, 0, found);
-        Arrays.sort(returns, 0, found);
-        if (delays[found - 1] - delays[0] > 20) return null;
-        int median = (delays[(found - 1) / 2] + delays[found / 2]) / 2;
-        return new Reading(median, returns[found / 2], fast);
+        // Bluetooth startup can disturb one tone. Only accept an unambiguous cluster.
+        int pairs = 0;
+        Reading pair = null;
+        for (int a = 0; a < found; a++) {
+            for (int b = a + 1; b < found; b++) {
+                if (Math.abs(delays[a] - delays[b]) > 20) continue;
+                pairs++;
+                pair = new Reading((delays[a] + delays[b]) / 2,
+                        Math.max(returns[a], returns[b]), fast);
+            }
+        }
+        if (pairs == 1) return pair;
+        if (pairs != 3) return null;
+        Arrays.sort(delays);
+        Arrays.sort(returns);
+        return new Reading(delays[1], returns[1], fast);
     }
 }

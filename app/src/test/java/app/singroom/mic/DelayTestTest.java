@@ -45,6 +45,12 @@ public class DelayTestTest {
         }
     }
 
+    @Test public void acceptsTwoClearReturnsButRejectsAnAmbiguousCluster() {
+        assertEquals(222, simulate(48000, new int[]{415, 220, 224}, .08f, false).millis, 1);
+        assertEquals(211, simulate(48000, new int[]{210, 300, 212}, .08f, true).millis, 1);
+        assertNull(simulate(48000, new int[]{200, 215, 230}, .08f, false));
+    }
+
     @Test public void rejectsNoiseAndInconsistentTiming() {
         assertNull(simulate(48000, new int[]{180, 180, 180}, 0, false));
         assertNull(simulate(48000, new int[]{140, 240, 300}, .1f, true));

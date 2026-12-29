@@ -84,7 +84,7 @@ final class Monitor {
                 AudioFormat.ENCODING_PCM_16BIT);
         if (in <= 0 || out <= 0) throw new IllegalArgumentException();
 
-        short[] samples = new short[rate / (fast ? 400 : 200)];
+        short[] samples = new short[rate / 200];
         AudioRecord mic = new AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
                 .setAudioFormat(format(rate, AudioFormat.CHANNEL_IN_MONO))
@@ -110,7 +110,13 @@ final class Monitor {
             output.setPreferredDevice(speaker);
             // Android may clamp the requested queue to the route's hardware minimum.
             int originalSize = output.getBufferSizeInFrames();
-            if (fast) output.setBufferSizeInFrames(Math.min(originalSize, rate / 100));
+            // Leave space for three 20 ms mixer bursts on Bluetooth routes.
+            // The 10 and 20 ms queues repeatedly starved during device tests.
+            if (fast) output.setBufferSizeInFrames(Math.min(originalSize, rate * 60 / 1000));
+            if (testing) {
+                android.util.Log.i("SingroomTest", "Queue frames=" + output.getBufferSizeInFrames()
+                        + " default=" + originalSize + " rate=" + rate);
+            }
             output.play();
             mic.startRecording();
             if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
@@ -142,8 +148,12 @@ final class Monitor {
                         underruns = output.getUnderrunCount();
                         if (!testing) listener.onLive();
                     }
-                    if (fast && output.getUnderrunCount() > underruns + 1) {
-                        if (testing) return null;
+                    if (fast && frames < rate / 2) underruns = output.getUnderrunCount();
+                    if (fast && frames >= rate / 2 && output.getUnderrunCount() > underruns + 1) {
+                        if (testing) {
+                            android.util.Log.i("SingroomTest", "Short buffer skipped due to underruns");
+                            return null;
+                        }
                         output.setBufferSizeInFrames(originalSize);
                         if (calibration != null) {
                             listener.onFailure("Short buffer was unstable. Run the delay test again.");
@@ -174,6 +184,10 @@ final class Monitor {
                 output.release();
             }
         }
-        return stopped || probe == null ? null : probe.measure(fast);
+        if (stopped || probe == null) return null;
+        DelayTest.Reading result = probe.measure(fast);
+        android.util.Log.i("SingroomTest", (fast ? "Short" : "Original") + " " + rate + " Hz: "
+                + probe.diagnostics + (result == null ? "unclear" : result.millis + " ms"));
+        return result;
     }
 }
