@@ -35,6 +35,15 @@ final class SongPlayer {
     private AlertDialog queueDialog;
     private WebView browser;
     private String videoId;
+    private int pendingIndex = -1;
+    private final Runnable cueTimeout = this::cueTimedOut;
+
+    private void cueTimedOut() {
+        if (pendingIndex >= 0) {
+            resetPending();
+            Toast.makeText(activity, R.string.video_error, Toast.LENGTH_LONG).show();
+        }
+    }
 
     SongPlayer(Activity activity, Bundle saved) {
         this.activity = activity;
@@ -144,7 +153,7 @@ final class SongPlayer {
                 activity.getText(R.string.remove_queued)};
         queueDialog = new AlertDialog.Builder(activity).setTitle(queue.label(index))
                 .setItems(actions, (dialog, action) -> {
-                    if (action == 0) load(queue.take(index));
+                    if (action == 0) cue(index);
                     else if (action == 1) queue.moveFirst(index);
                     else queue.take(index);
                     refreshQueue();
@@ -153,10 +162,36 @@ final class SongPlayer {
     }
 
     private void advance() {
-        if (queue.size() == 0) return;
+        if (queue.size() == 0 || pendingIndex >= 0) return;
         if (queueDialog != null) queueDialog.dismiss();
-        load(queue.take(0));
-        refreshQueue();
+        cue(0);
+    }
+
+    private void cue(int index) {
+        String id = queue.videoAt(index);
+        if (browser == null) {
+            load(id);
+            if (browser != null) queue.take(index);
+            refreshQueue();
+            return;
+        }
+        pendingIndex = index;
+        queueButton.setEnabled(false);
+        next.setEnabled(false);
+        frame.postDelayed(cueTimeout, 15000);
+        // Reuse the active iframe. Only remove the entry once it confirms the requested ID.
+        WebView current = browser;
+        String request = "window.cueSong && cueSong(" + org.json.JSONObject.quote(id) + ")";
+        current.evaluateJavascript(request, result -> {
+            if (current == browser && pendingIndex == index && !"true".equals(result)) cueTimedOut();
+        });
+    }
+
+    private void resetPending() {
+        frame.removeCallbacks(cueTimeout);
+        pendingIndex = -1;
+        queueButton.setEnabled(add.isEnabled());
+        next.setEnabled(true);
     }
 
     void resize() {
@@ -194,12 +229,17 @@ final class SongPlayer {
             browser.setWebChromeClient(new WebChromeClient() {
                 @Override public void onReceivedTitle(WebView view, String title) {
                     if (view != browser) return;
-                    if ("song-ended".equals(title) && resumed && panel.isShown()) {
+                    if (pendingIndex >= 0 && ("song-cued:" + queue.videoAt(pendingIndex)).equals(title)) {
+                        videoId = queue.take(pendingIndex);
+                        resetPending();
+                        refreshQueue();
+                    } else if ("song-ended".equals(title) && pendingIndex < 0 && resumed && panel.isShown()) {
                         // Never destroy a WebView while dispatching its own callback.
                         frame.post(() -> {
-                            if (view == browser && resumed && panel.isShown()) advance();
+                            if (view == browser && pendingIndex < 0 && resumed && panel.isShown()) advance();
                         });
                     } else if ("video-unavailable".equals(title)) {
+                        resetPending();
                         Toast.makeText(activity, R.string.video_error, Toast.LENGTH_LONG).show();
                     }
                 }
@@ -237,7 +277,7 @@ final class SongPlayer {
 
     void endTest(boolean resumed) {
         add.setEnabled(true);
-        queueButton.setEnabled(true);
+        queueButton.setEnabled(pendingIndex < 0);
         if (browser != null) {
             panel.setVisibility(View.VISIBLE);
             if (resumed) resume();
@@ -257,6 +297,7 @@ final class SongPlayer {
     }
 
     private void releaseVideo() {
+        resetPending();
         if (browser != null) {
             frame.removeView(browser);
             browser.destroy();

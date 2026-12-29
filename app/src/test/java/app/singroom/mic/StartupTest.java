@@ -73,7 +73,12 @@ public class StartupTest {
             assertTrue(original == frame.getChildAt(0));
             activity.findViewById(R.id.next_song).performClick();
             assertEquals(1, frame.getChildCount());
-            assertTrue(original != frame.getChildAt(0));
+            assertTrue(original == frame.getChildAt(0));
+            android.webkit.WebView view = (android.webkit.WebView) original;
+            android.webkit.WebChromeClient client = view.getWebChromeClient();
+            client.onReceivedTitle(view, "song-cued:123456_-abc");
+            assertEquals(activity.getString(R.string.queue_count, 1), queue.getText().toString());
+            client.onReceivedTitle(view, "song-cued:123456_-xyz");
             assertEquals(activity.getString(R.string.queue_count, 0), queue.getText().toString());
             activity.onBackPressed();
             assertEquals(View.VISIBLE, activity.findViewById(R.id.mic_panel).getVisibility());
@@ -94,13 +99,33 @@ public class StartupTest {
             chrome.onReceivedTitle(first, "song-ended");
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             TextView queue = activity.findViewById(R.id.queue);
+            assertEquals(activity.getString(R.string.queue_count, 2), queue.getText().toString());
+            assertTrue(first == player.getChildAt(0));
+            chrome.onReceivedTitle(first, "song-cued:123456_-xyz");
+            chrome.onReceivedTitle(first, "song-cued:123456_-xyz");
             assertEquals(activity.getString(R.string.queue_count, 1), queue.getText().toString());
-            assertTrue(first != player.getChildAt(0));
             activity.findViewById(R.id.queue).performClick();
             AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
             assertEquals(activity.getString(R.string.queued_entry, 1, "Kai"),
                     list.getListView().getAdapter().getItem(0).toString());
             list.dismiss();
+        }
+    }
+
+    @Test public void unavailableVideoStaysInQueueForRetry() {
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class)) {
+            controller.setup();
+            MainActivity activity = controller.get();
+            addSong(activity, "123456_-abc", null);
+            addSong(activity, "123456_-xyz", "Sam");
+            android.widget.FrameLayout frame = activity.findViewById(R.id.player);
+            android.webkit.WebView view = (android.webkit.WebView) frame.getChildAt(0);
+            activity.findViewById(R.id.next_song).performClick();
+            view.getWebChromeClient().onReceivedTitle(view, "video-unavailable");
+            TextView queue = activity.findViewById(R.id.queue);
+            assertTrue(queue.isEnabled());
+            assertTrue(activity.findViewById(R.id.next_song).isEnabled());
+            assertEquals(activity.getString(R.string.queue_count, 1), queue.getText().toString());
         }
     }
 

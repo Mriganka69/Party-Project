@@ -4,7 +4,7 @@ Singroom plays a YouTube karaoke video on your Android phone and sends your phon
 
 ## Install Stage 3
 
-Download [Singroom 0.3.0](./Singroom-Stage-3.apk) on your Android phone and open the APK. Choose **Update** if you have an earlier version. Run **Test delay & echo** after updating to calibrate for the current speaker volume and phone position.
+Download [Singroom 0.3.1](./Singroom-Stage-3.apk) on your Android phone and open the APK. Choose **Update** if you have an earlier version. Run **Test delay & echo** after updating to calibrate for the current speaker volume and phone position.
 
 ## Run a karaoke session
 
@@ -12,7 +12,7 @@ Download [Singroom 0.3.0](./Singroom-Stage-3.apk) on your Android phone and open
 2. Use **Start mic** and **Mute mic** to switch your voice on and off while the video continues. Muting stops capture. Starting again uses your current gain.
 3. Tap **+ YouTube** again to enter a second link. Give it a song or singer name if you like, then choose **Add to queue**. **Load now** replaces the current video immediately.
 4. Open **Queue** and tap an entry to load it, move it to the front or remove it. The queue holds up to 50 videos for the current session.
-5. Tap **Full screen** and turn the phone sideways for a wider picture. **Next** skips to the next queued video. When YouTube reports the end of a video, Singroom loads the next one. Tap Play in the player to begin.
+5. Tap **Full screen** and turn the phone sideways for a wider picture. **Next** skips to the next queued video. When a video ends, Singroom asks the existing YouTube player to load the next video and waits for the requested video ID before removing it from the queue. If loading fails, open **Queue** to retry or remove it. Tap Play in the player to begin.
 6. Use **Exit full screen** or Android Back to return to the mixer. Adjust **Song** and **Mic gain** separately. Leaving the app pauses the player and stops the microphone.
 
 ## Test the speaker
@@ -31,6 +31,10 @@ A successful test turns on Echo guard. Singroom estimates how much speaker sound
 Mic gain starts at 25% (1×). At 50% it is about 2.5× and the uncalibrated maximum is 16×. The app rounds loud peaks to limit clipping. More gain also increases room noise and feedback. Bluetooth delay varies by phone and speaker.
 
 Video playback requires internet access and Android System WebView. The mic works offline. Singroom processes vocals locally and does not save recordings.
+
+## Check the player
+
+Run `node checks/player-queue.cjs` to exercise the embedded player callback with a simulated YouTube player. The test checks that the player ignores an old video ID and confirms the requested one.
 
 ## Build from source
 

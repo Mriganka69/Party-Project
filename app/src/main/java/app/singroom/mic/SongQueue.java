@@ -31,6 +31,10 @@ final class SongQueue {
         return entries.get(index).getString("label");
     }
 
+    String videoAt(int index) {
+        return entries.get(index).getString("id");
+    }
+
     String take(int index) {
         return entries.remove(index).getString("id");
     }

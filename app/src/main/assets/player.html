@@ -20,6 +20,18 @@ function changeVolume(value) {
 function pauseSong() {
     if (player && player.pauseVideo) player.pauseVideo();
 }
+let pendingId = null;
+function videoIdOf(target) {
+    try { return new URL(target.getVideoUrl()).searchParams.get('v'); }
+    catch (_) { return null; }
+}
+function cueSong(id) {
+    if (!player || typeof player.cueVideoById !== 'function') return false;
+    pendingId = id;
+    document.title = 'song-loading';
+    player.cueVideoById(id);
+    return true;
+}
 function unavailable() {
     document.getElementById('player').textContent = 'Could not load YouTube. Check your connection and try again.';
 }
@@ -32,10 +44,17 @@ function onYouTubeIframeAPIReady() {
         events: {
             onReady: event => event.target.setVolume(volume),
             onStateChange: event => {
+                if (pendingId) {
+                    const ready = event.data === YT.PlayerState.CUED || event.data === YT.PlayerState.PLAYING;
+                    if (!ready || videoIdOf(event.target) !== pendingId) return;
+                    document.title = 'song-cued:' + pendingId;
+                    pendingId = null;
+                    return;
+                }
                 if (event.data === YT.PlayerState.ENDED) document.title = 'song-ended';
                 if (event.data === YT.PlayerState.PLAYING) document.title = 'song-playing';
             },
-            onError: () => { document.title = 'video-unavailable'; }
+            onError: () => { pendingId = null; document.title = 'video-unavailable'; }
         }
     });
 }
