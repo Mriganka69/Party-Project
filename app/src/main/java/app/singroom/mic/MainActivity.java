@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private DelayTest.Reading calibration;
     private TextView measurement;
     private boolean testRequested;
+    private boolean testWithSong;
     private boolean resumed;
 
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {
@@ -85,7 +86,7 @@ public final class MainActivity extends Activity {
                 if (output.getId() != savedInstanceState.getInt("echoDevice")) continue;
                 selected = output;
                 calibration = new DelayTest.Reading(savedInstanceState.getInt("delay"),
-                        savedInstanceState.getFloat("spill"), savedInstanceState.getBoolean("compact"));
+                        savedInstanceState.getFloat("spill"), savedInstanceState.getInt("queueMs"));
                 volume.setMax(calibration.gainLimit());
                 measurement.setText(savedInstanceState.getString("measurementText"));
                 break;
@@ -96,7 +97,7 @@ public final class MainActivity extends Activity {
     private void toggleMic() {
         if (session != null) stopMic(null);
         else if (selected == null) openBluetooth();
-        else requestAudio(false);
+        else requestAudio(false, false);
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -114,19 +115,27 @@ public final class MainActivity extends Activity {
         } else if (selected == null) {
             openBluetooth();
         } else {
-            new AlertDialog.Builder(this).setTitle(R.string.test_delay)
-                    .setMessage(R.string.test_intro)
-                    .setPositiveButton(R.string.begin_test, (dialog, which) -> requestAudio(true))
-                    .setNegativeButton(android.R.string.cancel, null).show();
+            AlertDialog.Builder prompt = new AlertDialog.Builder(this).setTitle(R.string.test_delay)
+                    .setNegativeButton(android.R.string.cancel, null);
+            if (song.playing()) {
+                prompt.setMessage(R.string.song_test_intro)
+                        .setPositiveButton(R.string.with_song, (dialog, which) -> requestAudio(true, true))
+                        .setNeutralButton(R.string.quiet_test, (dialog, which) -> requestAudio(true, false));
+            } else {
+                prompt.setMessage(R.string.test_intro)
+                        .setPositiveButton(R.string.begin_test, (dialog, which) -> requestAudio(true, false));
+            }
+            prompt.show();
         }
     }
 
-    private void requestAudio(boolean test) {
+    private void requestAudio(boolean test, boolean withSong) {
         if (selected == null) {
             openBluetooth();
             return;
         }
         testRequested = test;
+        testWithSong = withSong;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
         } else startMic();
@@ -151,7 +160,7 @@ public final class MainActivity extends Activity {
             out.putInt("echoDevice", selected.getId());
             out.putInt("delay", calibration.millis);
             out.putFloat("spill", calibration.leakage);
-            out.putBoolean("compact", calibration.fast);
+            out.putInt("queueMs", calibration.queueMs);
             out.putString("measurementText", measurement.getText().toString());
         }
         song.save(out);
@@ -204,6 +213,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseOutput() {
+        if (outputs.size() == 1 && Monitor.isWired(outputs.get(0).getType())) return;
         if (outputs.size() < 2) {
             openBluetooth();
             return;
@@ -224,7 +234,7 @@ public final class MainActivity extends Activity {
         selected = null;
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
             int type = device.getType();
-            if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+            if (Monitor.isWired(type) || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLE_SPEAKER
                     || type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_BROADCAST) {
                 outputs.add(device);
                 if (previous != null && previous.getId() == device.getId()) selected = device;
@@ -232,9 +242,20 @@ public final class MainActivity extends Activity {
         }
         if (selected == null && previous != null) clearCalibration();
         if (selected == null && session != null) stopMic("Speaker disconnected. Tap to retry.");
-        if (selected == null && !outputs.isEmpty()) selected = outputs.get(0);
+        if (selected == null && !outputs.isEmpty()) {
+            selected = outputs.get(0);
+            for (AudioDeviceInfo device : outputs) {
+                if (Monitor.isWired(device.getType())) {
+                    selected = device;
+                    break;
+                }
+            }
+        }
         String label = selected == null ? "Connect a speaker" : selected.getProductName().toString();
-        speaker.setText(getString(outputs.size() > 1 ? R.string.choose : R.string.settings, label));
+        boolean cable = selected != null && Monitor.isWired(selected.getType());
+        if (cable) label = getString(R.string.wired, label);
+        speaker.setText(outputs.size() > 1 ? getString(R.string.choose, label)
+                : cable ? label : getString(R.string.settings, label));
         if (session == null) showIdle();
     }
 
@@ -251,11 +272,14 @@ public final class MainActivity extends Activity {
             detail.setText(R.string.muted);
             return;
         }
+        if (testRequested && testWithSong && !song.playing()) {
+            detail.setText(R.string.song_interrupted);
+            return;
+        }
         testing = testRequested;
         if (testing) {
-            clearCalibration();
             volume.setProgress(25);
-            song.beginTest();
+            song.beginTest(testWithSong ? () -> stopMic(getString(R.string.song_interrupted)) : null);
             volume.setEnabled(false);
         }
         state.setText(testing ? R.string.measuring : R.string.starting);
@@ -271,34 +295,55 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (session != owner) return;
                     state.setText(R.string.live);
-                    detail.setText(calibration == null ? R.string.stop : R.string.guard_live);
+                    detail.setText(calibration == null ? R.string.fast_live : R.string.guard_live);
                     animateMeter(owner);
                 });
             }
 
-            @Override public void onMeasured(DelayTest.Reading original, DelayTest.Reading compact) {
+            @Override public void onBufferExpanded() {
+                runOnUiThread(() -> {
+                    if (session != owner) return;
+                    clearCalibration();
+                    detail.setText(R.string.expanded_queue);
+                });
+            }
+
+            @Override public void onMeasured(DelayTest.Reading original, DelayTest.Reading compact, DelayTest.Reading tight) {
                 runOnUiThread(() -> {
                     if (session != owner) return;
                     stopMic(null);
-                    calibration = DelayTest.choose(original, compact);
-                    if (calibration == null) {
-                        measurement.setText(R.string.unclear);
+                    if (testWithSong && !song.playing()) {
+                        detail.setText(R.string.song_interrupted);
+                        return;
+                    }
+                    DelayTest.Reading best = DelayTest.choose(original, compact, tight);
+                    String summary;
+                    if (best == null) {
+                        summary = getString(testWithSong ? R.string.song_unclear : R.string.unclear);
+                        if (calibration == null) measurement.setText(summary);
                     } else {
+                        calibration = best;
                         volume.setMax(calibration.gainLimit());
                         volume.setProgress(Math.min(25, volume.getMax()));
                         String result;
                         if (original == null || compact == null) {
                             result = getString(R.string.only_one, calibration.millis);
-                        } else if (calibration.fast) {
-                            result = getString(R.string.reduction, original.millis - compact.millis);
-                        } else {
+                        } else if (best == original) {
                             result = getString(R.string.unchanged);
+                        } else {
+                            result = getString(R.string.reduction, original.millis - best.millis);
                         }
-                        measurement.setText(getString(R.string.results, timing(original),
-                                timing(compact), result, volume.getMax()));
+                        String mode = getString(testWithSong ? R.string.with_song : R.string.quiet_test);
+                        String buffers = getString(R.string.buffers, timing(original), timing(compact));
+                        if (tight != null) buffers += getString(R.string.tight_result, timing(tight));
+                        summary = getString(R.string.results, mode, best.millis, buffers, result, volume.getMax());
+                        if (calibration.millis >= 100 && !Monitor.isWired(selected.getType())) {
+                            summary += "\n\n" + getString(R.string.timing_tip);
+                        }
+                        measurement.setText(summary);
                     }
                     new AlertDialog.Builder(MainActivity.this).setTitle(R.string.test_delay)
-                            .setMessage(measurement.getText()).setPositiveButton(android.R.string.ok, null).show();
+                            .setMessage(summary).setPositiveButton(android.R.string.ok, null).show();
                 });
             }
 
@@ -334,6 +379,9 @@ public final class MainActivity extends Activity {
         ((TextView) findViewById(R.id.quick_mic)).setText(R.string.start_voice);
         button.setActive(false);
         showIdle();
-        if (message != null) detail.setText(message);
+        if (message != null) {
+            detail.setText(message);
+            song.exitFullScreen();
+        }
     }
 }

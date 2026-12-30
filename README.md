@@ -1,10 +1,10 @@
 # Party-Project
 
-Singroom plays a YouTube karaoke video on your Android phone and sends your phone microphone to a Bluetooth speaker. Stage 3 adds a song queue, full-screen video and a mic switch that works while the video plays.
+Singroom plays a YouTube karaoke video on your Android phone and sends your phone microphone to a Bluetooth or wired speaker. Stage 3 adds a song queue, full-screen video and a mic switch that works while the video plays.
 
 ## Install Stage 3
 
-Download [Singroom 0.3.1](./Singroom-Stage-3.apk) on your Android phone and open the APK. Choose **Update** if you have an earlier version. Run **Test delay & echo** after updating to calibrate for the current speaker volume and phone position.
+Download [Singroom 0.3.3](./Singroom-Stage-3.apk) on your Android phone and open the APK. Choose **Update** if you have an earlier version. Run **Test delay & echo** after updating to calibrate for the current speaker volume and phone position.
 
 ## Run a karaoke session
 
@@ -17,14 +17,21 @@ Download [Singroom 0.3.1](./Singroom-Stage-3.apk) on your Android phone and open
 
 ## Test the speaker
 
-1. Select the Bluetooth speaker for media playback. Set a comfortable volume. Keep the phone close to your mouth and aim the speaker away from the phone.
-2. With the mic off, scroll to **Test delay & echo**, tap **Start test** and grant microphone access. Stay quiet for six short tones, about eight seconds. Tap the mic to cancel.
-3. Read the Stage 2 and short buffer times in milliseconds. Send a screenshot of both readings along with the phone and speaker models if the delay is distracting. If the result is unclear, retry in a quieter room.
-4. Tap the mic and say one word, then listen for repeats. Raise mic gain gradually. Stop if feedback builds. Repeat the test after moving, reconnecting or changing speaker volume.
+1. Connect the speaker as your media output. Keep the phone close to your mouth, with the speaker facing away. Start at a comfortable volume.
+2. Start a video with at least 15 seconds of steady playback left. Leave the mic off, scroll down to **Test delay & echo** and choose **Test with song**. If you only see **Start test**, press Play in the video and check the Song slider first.
+3. Stay quiet for up to nine tones. During the test Singroom replaces your mic signal with the test tones, so you can keep YouTube playing. You can also use **Quiet test** for a comparison without music.
+4. Singroom selects the faster stable setting and turns on Echo guard when it has a clear return. If the result is unclear, lower **Song** and try again. Retest after switching speakers, moving or changing speaker volume.
+5. Start the mic with low gain, sing one short phrase and raise the gain gradually. Stop if feedback builds.
+
+## When your voice still comes back late
+
+Singroom starts with a short audio queue even after a cold launch. If the speaker blocks playback, the app discards stale mic samples and smooths the transition back to live vocals. The phone and speaker still add their own delay. The measured delay is the total time for a tone to travel from the phone through the speaker and back to the mic. The requested queue size is only one part of that time.
+
+If your speaker has AUX, connecting a cable from the phone to the speaker gives you another route to test. Select the wired device for media output and use the same delay test. Singroom still requires the phone microphone. If you only have Bluetooth, tap **Mute mic** to keep singing along with the track without a delayed amplified copy.
 
 ## How to read the test
 
-The phone plays three sweeps per setting and listens for each return without forwarding the microphone. The readings estimate the time through the audio pipeline, speaker, room and phone mic. They include Bluetooth buffering. A shorter app buffer can only reduce part of that time. Each run compares the default audio queue against a request for a 60 ms queue. Android can clamp the requested size. A setting that repeatedly runs out of audio is excluded. One inconsistent tone is allowed when the other two agree within 20 ms and the third is outside both readings. The app compares consistent returns and keeps Stage 2 timing when both readings are available and the advantage is under 3 ms.
+Singroom compares Android’s default queue with a 60 ms Bluetooth request. When that pass produces a reliable return, it also tries 40 ms. On a wired connection it compares the default with a 15 ms request. Android may adjust these requests to the hardware minimum. A setting with repeated underruns or inconsistent readings is excluded. When two readings differ by less than 3 ms, Singroom favors the larger buffer for stability. The comparison measures a round trip, including speaker and room delay. It does not measure the speaker’s Bluetooth delay separately.
 
 A successful test turns on Echo guard. Singroom estimates how much speaker sound comes back, caps mic gain and reduces output when the detected mic level matches a predicted repeat. This can soften quiet vocals. The test runs locally in memory. Results apply to the current speaker and setup. The first delayed copy can still be audible even if the repeats stop.
 

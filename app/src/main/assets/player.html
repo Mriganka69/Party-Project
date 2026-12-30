@@ -52,7 +52,8 @@ function onYouTubeIframeAPIReady() {
                     return;
                 }
                 if (event.data === YT.PlayerState.ENDED) document.title = 'song-ended';
-                if (event.data === YT.PlayerState.PLAYING) document.title = 'song-playing';
+                else if (event.data === YT.PlayerState.PLAYING) document.title = 'song-playing';
+                else document.title = 'song-waiting';
             },
             onError: () => { pendingId = null; document.title = 'video-unavailable'; }
         }

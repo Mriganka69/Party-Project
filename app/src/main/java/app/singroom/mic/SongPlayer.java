@@ -32,6 +32,7 @@ final class SongPlayer {
     private final Button queueButton, next;
     private final StageView stage;
     private boolean resumed;
+    private Runnable interruptedTest;
     private AlertDialog queueDialog;
     private WebView browser;
     private String videoId;
@@ -229,6 +230,10 @@ final class SongPlayer {
             browser.setWebChromeClient(new WebChromeClient() {
                 @Override public void onReceivedTitle(WebView view, String title) {
                     if (view != browser) return;
+                    if (interruptedTest != null && ("song-ended".equals(title) || "song-waiting".equals(title)
+                            || "video-unavailable".equals(title))) {
+                        interruptedTest.run();
+                    }
                     if (pendingIndex >= 0 && ("song-cued:" + queue.videoAt(pendingIndex)).equals(title)) {
                         videoId = queue.take(pendingIndex);
                         resetPending();
@@ -257,6 +262,7 @@ final class SongPlayer {
     }
 
     private void unavailable() {
+        if (interruptedTest != null) interruptedTest.run();
         close();
         Toast.makeText(activity, R.string.player_error, Toast.LENGTH_LONG).show();
     }
@@ -268,19 +274,39 @@ final class SongPlayer {
         out.putInt("songVolume", volume.getProgress());
     }
 
-    void beginTest() {
-        pause();
-        panel.setVisibility(View.GONE);
+    boolean playing() {
+        return browser != null && pendingIndex < 0 && volume.getProgress() > 0
+                && "song-playing".equals(browser.getTitle());
+    }
+
+    void beginTest(Runnable onPlaybackInterrupted) {
+        interruptedTest = onPlaybackInterrupted;
+        if (onPlaybackInterrupted == null) {
+            pause();
+            panel.setVisibility(View.GONE);
+        } else {
+            // Keep the actual media stream and Bluetooth mixer running for both passes.
+            volume.setEnabled(false);
+            activity.findViewById(R.id.close_song).setEnabled(false);
+            activity.findViewById(R.id.expand).setEnabled(false);
+            next.setEnabled(false);
+        }
         add.setEnabled(false);
         queueButton.setEnabled(false);
     }
 
     void endTest(boolean resumed) {
+        boolean pausedForTest = interruptedTest == null;
+        interruptedTest = null;
+        volume.setEnabled(true);
+        activity.findViewById(R.id.close_song).setEnabled(true);
+        activity.findViewById(R.id.expand).setEnabled(true);
+        next.setEnabled(pendingIndex < 0);
         add.setEnabled(true);
         queueButton.setEnabled(pendingIndex < 0);
         if (browser != null) {
             panel.setVisibility(View.VISIBLE);
-            if (resumed) resume();
+            if (resumed && pausedForTest) resume();
         }
     }
 

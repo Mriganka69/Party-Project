@@ -16,7 +16,8 @@ import java.util.concurrent.Executors;
 final class Monitor {
     interface Listener {
         void onLive();
-        void onMeasured(DelayTest.Reading original, DelayTest.Reading compact);
+        void onBufferExpanded();
+        void onMeasured(DelayTest.Reading original, DelayTest.Reading compact, DelayTest.Reading tight);
         void onFailure(String message);
     }
 
@@ -45,12 +46,15 @@ final class Monitor {
                 if (stopped) return;
                 try {
                     if (testing) {
-                        DelayTest.Reading original = stream(rate, true, false);
+                        DelayTest.Reading original = stream(rate, true, LiveBuffer.DEFAULT);
                         if (stopped) return;
-                        DelayTest.Reading compact = stream(rate, true, true);
-                        if (!stopped) listener.onMeasured(original, compact);
+                        boolean wired = isWired(speaker.getType());
+                        DelayTest.Reading compact = stream(rate, true, wired ? LiveBuffer.WIRED : LiveBuffer.BLUETOOTH);
+                        if (stopped) return;
+                        DelayTest.Reading tight = wired || compact == null ? null : stream(rate, true, LiveBuffer.TIGHT);
+                        if (!stopped) listener.onMeasured(original, compact, tight);
                     } else {
-                        stream(rate, false, calibration != null && calibration.fast);
+                        stream(rate, false, LiveBuffer.initial(calibration, isWired(speaker.getType())));
                     }
                     return;
                 } catch (IllegalArgumentException | IllegalStateException e) {
@@ -70,12 +74,20 @@ final class Monitor {
         stopped = true;
     }
 
+    static boolean isWired(int type) {
+        return type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                || type == AudioDeviceInfo.TYPE_LINE_ANALOG || type == AudioDeviceInfo.TYPE_AUX_LINE
+                || type == AudioDeviceInfo.TYPE_USB_DEVICE
+                || (Build.VERSION.SDK_INT >= 26 && type == AudioDeviceInfo.TYPE_USB_HEADSET);
+    }
+
     private static AudioFormat format(int rate, int channels) {
         return new AudioFormat.Builder().setSampleRate(rate).setChannelMask(channels)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build();
     }
 
-    private DelayTest.Reading stream(int rate, boolean testing, boolean fast) throws SecurityException {
+    private DelayTest.Reading stream(int rate, boolean testing, int queueMs) throws SecurityException {
+        boolean fast = queueMs != LiveBuffer.DEFAULT;
         DelayTest probe = testing ? new DelayTest(rate) : null;
         EchoGuard guard = calibration == null || testing ? null : new EchoGuard(rate, calibration);
         int in = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO,
@@ -108,15 +120,25 @@ final class Monitor {
             }
             output = builder.build();
             output.setPreferredDevice(speaker);
-            // Android may clamp the requested queue to the route's hardware minimum.
             int originalSize = output.getBufferSizeInFrames();
-            // Leave space for three 20 ms mixer bursts on Bluetooth routes.
-            // The 10 and 20 ms queues repeatedly starved during device tests.
-            if (fast) output.setBufferSizeInFrames(Math.min(originalSize, rate * 60 / 1000));
+            if (fast) {
+                int requested = LiveBuffer.target(rate, originalSize, queueMs);
+                int actual = output.setBufferSizeInFrames(requested);
+                if (testing && queueMs == LiveBuffer.TIGHT && actual >= rate * LiveBuffer.BLUETOOTH / 1000) {
+                    android.util.Log.i("SingroomTest", "Tighter queue clamped by route");
+                    return null;
+                }
+                if (actual > 0 && Build.VERSION.SDK_INT >= 31 && output.getStartThresholdInFrames() > actual) {
+                    output.setStartThresholdInFrames(actual);
+                }
+            }
             if (testing) {
                 android.util.Log.i("SingroomTest", "Queue frames=" + output.getBufferSizeInFrames()
                         + " default=" + originalSize + " rate=" + rate);
             }
+            LiveBuffer input = new LiveBuffer(rate, mic.getBufferSizeInFrames());
+            LiveBuffer.Source sourceReader = (block, offset, length, blocking) ->
+                    mic.read(block, offset, length, blocking ? AudioRecord.READ_BLOCKING : AudioRecord.READ_NON_BLOCKING);
             output.play();
             mic.startRecording();
             if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
@@ -128,7 +150,9 @@ final class Monitor {
             boolean live = false;
             int underruns = 0;
             while (!stopped) {
-                int count = mic.read(samples, 0, samples.length);
+                // Preserve the continuous sample clock during measurement. Live vocals
+                // can shed stale input when playback stalls under video load.
+                int count = testing ? mic.read(samples, 0, samples.length) : input.read(sourceReader, samples);
                 if (count <= 0) throw new IllegalStateException();
                 if (frames < rate / 10) {
                     java.util.Arrays.fill(samples, (short) 0);
@@ -151,15 +175,19 @@ final class Monitor {
                     if (fast && frames < rate / 2) underruns = output.getUnderrunCount();
                     if (fast && frames >= rate / 2 && output.getUnderrunCount() > underruns + 1) {
                         if (testing) {
-                            android.util.Log.i("SingroomTest", "Short buffer skipped due to underruns");
+                            android.util.Log.i("SingroomTest", queueMs + " ms queue skipped due to underruns");
                             return null;
                         }
-                        output.setBufferSizeInFrames(originalSize);
                         if (calibration != null) {
-                            listener.onFailure("Short buffer was unstable. Run the delay test again.");
+                            listener.onFailure("Short buffer was unstable. Run the delay test with the song playing.");
                             return null;
                         }
-                        fast = false;
+                        int before = output.getBufferSizeInFrames();
+                        int safe = Math.min(originalSize, before + rate * 30 / 1000);
+                        int actual = output.setBufferSizeInFrames(safe);
+                        fast = actual > before && actual < originalSize;
+                        underruns = output.getUnderrunCount();
+                        listener.onBufferExpanded();
                     }
                     if (testing) {
                         if (probe.exchange(samples, count)) break;
@@ -179,14 +207,14 @@ final class Monitor {
         } finally {
             mic.release();
             if (output != null) {
-                output.pause();
+                if (output.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) output.pause();
                 output.flush();
                 output.release();
             }
         }
         if (stopped || probe == null) return null;
-        DelayTest.Reading result = probe.measure(fast);
-        android.util.Log.i("SingroomTest", (fast ? "Short" : "Original") + " " + rate + " Hz: "
+        DelayTest.Reading result = probe.measure(queueMs);
+        android.util.Log.i("SingroomTest", (fast ? queueMs + "ms queue" : "Original") + " " + rate + " Hz: "
                 + probe.diagnostics + (result == null ? "unclear" : result.millis + " ms"));
         return result;
     }

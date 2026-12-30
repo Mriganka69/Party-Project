@@ -7,12 +7,12 @@ final class DelayTest {
     static final class Reading {
         final int millis;
         final float leakage;
-        final boolean fast;
+        final int queueMs;
 
-        Reading(int millis, float leakage, boolean fast) {
+        Reading(int millis, float leakage, int queueMs) {
             this.millis = millis;
             this.leakage = leakage;
-            this.fast = fast;
+            this.queueMs = queueMs;
         }
 
         // Leave headroom for changes in room reflections and Bluetooth volume.
@@ -23,10 +23,14 @@ final class DelayTest {
         }
     }
 
-    static Reading choose(Reading original, Reading compact) {
-        if (original == null) return compact;
-        if (compact == null || original.millis - compact.millis < 3) return original;
-        return compact;
+    static Reading choose(Reading... readings) {
+        Reading best = null;
+        for (Reading candidate : readings) {
+            if (candidate == null) continue;
+            // Prefer more breathing room for the mixer when timings are close.
+            if (best == null || best.millis - candidate.millis >= 3) best = candidate;
+        }
+        return best;
     }
 
     final int rate;
@@ -64,7 +68,7 @@ final class DelayTest {
 
     // Run after releasing the audio streams. Compare each pulse to up to 850 ms
     // of subsequent mic input, at about 12 kHz to bound the cost on older phones.
-    Reading measure(boolean fast) {
+    Reading measure(int queueMs) {
         int step = Math.max(1, rate / 12000);
         int[] delays = new int[3];
         float[] returns = new float[3];
@@ -116,13 +120,13 @@ final class DelayTest {
                 if (Math.abs(delays[a] - delays[b]) > 20) continue;
                 pairs++;
                 pair = new Reading((delays[a] + delays[b]) / 2,
-                        Math.max(returns[a], returns[b]), fast);
+                        Math.max(returns[a], returns[b]), queueMs);
             }
         }
         if (pairs == 1) return pair;
         if (pairs != 3) return null;
         Arrays.sort(delays);
         Arrays.sort(returns);
-        return new Reading(delays[1], returns[1], fast);
+        return new Reading(delays[1], returns[1], queueMs);
     }
 }
